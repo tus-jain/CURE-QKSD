@@ -1,3 +1,4 @@
+import mpmath as mp
 import numpy as np
 from scipy.linalg import eigh, eigvalsh
 import matplotlib.pyplot as plt
@@ -20,6 +21,9 @@ FAINT = "#b9c3cf"
 FAINT_ORANGE = "#f2b47e"
 
 CHECK_LEVEL = 2 * 0.9999 - 1
+# The exact S is too ill-conditioned for double precision at the larger M,
+# so the noiseless curve is computed with this many significant digits.
+NOISELESS_DIGITS = 120
 
 
 def cure_ground_energy(base_roots, check_roots, tau, energy_window=(-1.05, 1.05)):
@@ -74,6 +78,42 @@ def median_error_curve(energies, weights, M, basis_time, thresholds, trials, see
     return np.nanmedian(np.abs(all_errors), axis=0), np.nanmedian(all_errors, axis=0)
 
 
+def noiseless_roots(energies, weights, M, tau):
+    """UQKSD roots from exact c(0),...,c(M), with no noise and no cutoff,
+    in NOISELESS_DIGITS-digit arithmetic. F and S as in sf_from_autocorr."""
+    with mp.workdps(NOISELESS_DIGITS):
+        levels = [(mp.mpf(float(e)), mp.mpf(float(w))) for e, w in zip(energies, weights)]
+        step = mp.mpf(tau)
+        c = [mp.fsum(w * mp.expj(-e * step * k) for e, w in levels) for k in range(M + 1)]
+
+        def lag(d):
+            return c[d] if d >= 0 else mp.conj(c[-d])
+
+        S = mp.matrix(M, M)
+        F = mp.matrix(M, M)
+        for j in range(M):
+            for n in range(M):
+                S[j, n] = lag(n - j)
+                F[j, n] = lag(n - j + 1)
+        roots = mp.eig(mp.inverse(S) * F, left=False, right=False)
+        return np.array([complex(z) for z in roots])
+
+
+def noiseless_error_curve(energies, weights, basis_time, M_values):
+    """Ground-state error without noise, with the selection rule of the noisy curves."""
+    errors = np.empty(len(M_values))
+    for i, M in enumerate(M_values):
+        tau = basis_time / (M - 1)
+        base_roots = noiseless_roots(energies, weights, M, tau)
+        if tau * np.max(np.abs(energies)) > np.pi:
+            check_roots = noiseless_roots(energies, weights, M, tau / GOLDEN)
+            estimate = cure_ground_energy(base_roots, check_roots, tau)
+        else:
+            estimate = principal_ground_energy(base_roots, tau)
+        errors[i] = abs(estimate - energies[0])
+    return errors
+
+
 def count_saturation_M(energies, weights, basis_time, M_values=np.arange(4, 26)):
     """First M at which the number of exact eigenvalues of S above the median
     ||Delta S||_2 reaches its final value, with the definition and M grid of
@@ -108,7 +148,7 @@ T_values = [10.0, 20.0, 40.0]
 M_min = 3
 M_max = 28
 
-fig, axes = plt.subplots(1, 3, figsize=(7.0, 2.6), sharey=True)
+fig, axes = plt.subplots(1, 3, figsize=(7.0, 2.4), sharey=True)
 for ax, basis_time in zip(axes, T_values):
     M_values = np.arange(M_min, M_max + 1)
     all_medians, signed_medians = scan_M(
@@ -135,11 +175,19 @@ for ax, basis_time in zip(axes, T_values):
     valid = np.isfinite(optimal)
     ax.semilogy(M_values[valid], optimal[valid], color=_style.NAVY, marker="o", markersize=2.6,
                 zorder=3, label=r"$\epsilon_{\mathrm{optimal}}$")
+    noiseless = noiseless_error_curve(energies, weights, basis_time, M_values)
+    ax.semilogy(M_values, noiseless, color="k", linestyle="--", linewidth=1.0, zorder=4,
+                label="no noise")
+    ratio = optimal / noiseless
+    up_to = M_values <= M_saturation
+    print(f"  T_basis={basis_time:g}: no noise, error(M={M_max})={noiseless[-1]:.3e}; "
+          f"best noisy/noiseless at M={M_max}: {ratio[-1]:.1f}, "
+          f"for M<={M_saturation}: {np.nanmin(ratio[up_to]):.3f}-{np.nanmax(ratio[up_to]):.3f}")
     ax.set_title(rf"$T_{{\mathrm{{basis}}}}={basis_time:g}$", loc="left")
     ax.set_xlabel(r"Krylov dimension $M$")
     ax.set_xlim(M_min - 0.5, M_max + 0.5)
     ax.set_xticks([3, 5, 10, 15, 20, 25, 28])
-    ax.set_ylim(1.0e-3, 10.0)
+    ax.set_ylim(1.0e-4, 10.0)
     ax.grid(True, which="both")
 
     tail_median = np.nanmedian(optimal[-5:])
