@@ -50,6 +50,7 @@ python scripts/figures/noisy.py
 | Sec. III F, Hartree–Fock shift for H<sub>6</sub>, HF, and N<sub>2</sub> | `scripts/analysis/hf_shift.py` | printed |
 | Sec. III and Appendix D, window margins, reference weights, image peaks, and second runs | `scripts/analysis/cure_assumptions.py` | printed |
 | Appendix E, root weights | `scripts/analysis/root_weights.py` | printed |
+| Sec. II A, where the count of Fig. 2(b) stops growing | `scripts/analysis/plateau_count.py` | printed |
 
 Each figure script also prints the numbers quoted in the text for that figure.
 

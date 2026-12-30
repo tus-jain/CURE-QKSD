@@ -26,3 +26,4 @@ python scripts/figures/table_i.py
 python scripts/analysis/cure_assumptions.py
 python scripts/analysis/hf_shift.py
 python scripts/analysis/root_weights.py
+python scripts/analysis/plateau_count.py
