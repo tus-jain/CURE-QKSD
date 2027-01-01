@@ -148,7 +148,7 @@ T_values = [10.0, 20.0, 40.0]
 M_min = 3
 M_max = 28
 
-fig, axes = plt.subplots(1, 3, figsize=(7.0, 2.4), sharey=True)
+fig, axes = plt.subplots(1, 3, figsize=(7.0, 2.63), sharey=True)
 for ax, basis_time in zip(axes, T_values):
     M_values = np.arange(M_min, M_max + 1)
     all_medians, signed_medians = scan_M(
